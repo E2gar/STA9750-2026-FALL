@@ -16,7 +16,7 @@ execute:
 
 ## Introduction
 
-In this mini-project, I will explore population density and ethnic communities across the United States, with a focus on the Mexican-American population. Using data from the American Community Survey (ACS) and NYC's PLUTO dataset, we will examine where Mexican-American communities are concentrated and explore the relationship between population density, housing, and land use in New York City.
+In this mini-project, I will explore population density and ethnic communities across the United States, with a focus on the Mexican-American population. Using data from the American Community Survey (ACS) and NYC's PLUTO dataset, I will examine where Mexican-American communities are concentrated and explore the relationship between population density, housing, and land use in New York City.
 
 
 ## Task 1: Data Acquisition - CBSA Population Breakdown
@@ -446,10 +446,6 @@ density_comparison |>
         columns = c(density_per_sqft, density_per_unit),
         decimals = 4
     ) |>
-    fmt_number(
-        columns = c(density_per_sqft, density_per_unit),
-        decimals = 4
-    ) |>
     tab_source_note(
         source_note = "Sources: NYC Open Data, PLUTO (26v3); U.S. Census Bureau, 2024 ACS 5-Year Estimates."
     )
@@ -805,7 +801,7 @@ metro_comparison |>
     )
 ```
 
-The table shows that 1.58% of the Mexican-American population in the United States lives in the New York metropolitan area, accounting for 600,679 residents. Los Angeles has the largest share at 11.49%, followed by Riverside at 5.59% and Houston at 5.12%. Further more, eight of the ten metropolitan areas with the largest Mexican-American populations are located in California and Texas.
+The table shows that 1.58% of the Mexican-American population in the United States lives in the New York metropolitan area, accounting for 600,679 residents. Los Angeles has the largest share at 11.49%, followed by Riverside at 5.59% and Houston at 5.12%. Furthermore, eight of the ten metropolitan areas with the largest Mexican-American populations are located in California and Texas.
 
 ### 7. Do we observe a roughly linear relationship between population and housing (units or area) across NYC tracts or is the relationship more complex?
 
@@ -1199,7 +1195,7 @@ ggplot() +
 ```
 
 ### Mexican-Americans in New York City
-New York City is home to approximately 341,040 residents of Mexican origin, making up 4.02% of the city's total population. Of the five boroughs, Brooklyn has the largest Mexican-American population, with 103,780 residents, followed by Queens with 95,047 and the Bronx with 81,541. While Brooklyn has the largest population of residents, the Bronx has the highest percentage of Mexican-American residents at 5.76%.
+New York City is home to approximately 341,040 residents of Mexican origin, making up 4.02% of the city's total population. Of the five boroughs, Brooklyn has the largest Mexican-American population, with 103,780 residents, followed by Queens with 95,047 and the Bronx with 81,541. While Brooklyn has the largest Mexican-American population, the Bronx has the highest percentage of Mexican-American residents at 5.76%.
 One finding that stood out to me was of Port Richmond’s diversity demographics in Staten Island. Although Staten Island has the smallest Mexican-American population among the five boroughs, Port Richmond has the highest concentration of any neighborhood in NYC, at 26.36%. Other neighborhoods with a strong Mexican-American presence include Sunset Park (West) and Sunset Park (Central) in Brooklyn, at 21.36% and 20.36%, respectively, followed by North Corona in Queens at 19.25%.
 
 ```{r}
