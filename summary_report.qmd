@@ -1,0 +1,198 @@
+---
+title: "Understanding COVID-19 Mortality Across New York City"
+subtitle: "STA 9750 – Final Project Summary Report"
+author: "Justin Leung, Jeffrey Flores, Leonard Kiplagat, and Edgar Rios"
+date: "2026-12-17"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-fold: true
+execute:
+  warning: false
+  message: false
+---
+
+## Introduction and Motivation
+
+New York City was one of the hardest hit cities in the United States during the early stages of the COVID-19 pandemic. However, not all neighborhoods were affected equally. Some experienced much higher mortality rates than others, raising questions about how neighborhood characteristics may have contributed to these disparities.
+
+Our project addresses the following overarching research question:
+
+**What neighborhood characteristics are associated with geographic differences in COVID-19 mortality across New York City?**
+
+To address this question, we examined four specific research questions:
+
+1. Did NYC neighborhoods with higher COVID-19 mortality rates early in the pandemic continue to experience higher mortality rates in later periods?
+2. How strongly were poverty and median household income associated with COVID-19 mortality?
+3. How are neighborhood health and healthcare access associated with COVID-19 mortality across NYC?
+4. Which was more strongly associated with COVID-19 mortality rates across NYC: population density or household crowding?
+
+Understanding these disparities can help public health officials identify vulnerable communities, allocate resources, and prepare for future public health emergencies.
+
+
+
+## Background and Prior Literature
+
+Previous research has examined why certain neighborhoods in New York City experienced higher COVID-19 mortality rates than others. Our project builds on these findings by examining additional neighborhood characteristics and extending the analysis across different stages of the pandemic.
+
+[Zhong et al. (2022)](https://pmc.ncbi.nlm.nih.gov/articles/PMC9042413/) found that mortality disparities persisted across New York City during the first two waves of the pandemic. Building on this research, we examined whether neighborhoods that experienced higher mortality rates early in the pandemic continued to experience higher mortality rates in later waves.
+
+[De and Price (2021)](https://pubmed.ncbi.nlm.nih.gov/34803054/) found that higher household crowding was associated with higher COVID-19 mortality. We extended this research by comparing household crowding with population density to determine which characteristic was more strongly associated with mortality across NYC neighborhoods.
+
+
+## Data Sources and Analytical Approach
+
+Our analysis draws on four publicly available data sources.
+
+| Source | What We Used | Used In |
+|---|---|---|
+| [NYC Health](https://github.com/nychealth/coronavirus-data) | COVID-19 mortality data for 177 MODZCTAs, March 2020 to September 2025 | All four questions |
+| [American Community Survey (ACS)](https://www.census.gov/programs-surveys/acs) (2020 five-year estimates) | Population, household income, poverty, and household crowding | SQ2, SQ4 |
+| [U.S. Census Bureau, TIGER/Line](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) | Land area for calculating population density | SQ4 |
+| [CDC PLACES](https://www.cdc.gov/places) | Chronic conditions, health insurance, and routine checkups | SQ3 |
+
+For the analysis, We combined data at the neighborhood level and used visualizations, correlation analysis, and regression models to examine relationships between neighborhood characteristics and COVID-19 mortality. We also compared mortality rankings across pandemic waves.
+
+
+## Key Findings
+
+
+### Persistence of Mortality Across Pandemic Waves
+
+**Did the hardest-hit neighborhoods have higher mortality rates? (SQ1: persistence over time)**
+
+*Full analysis: [Justin Leung's Individual Report](https://jl11005.github.io/STA9750-2026-FALL/individual_report.html)*
+
+We examined whether neighborhoods hit hardest early in the pandemic continued to experience higher mortality rates in later waves. To answer this question, we compared mortality rates across three waves: March to May 2020, December 2020 to March 2021, and January to February 2022.
+
+The results showed that some neighborhoods continued to experience high mortality rates. Of the 45 hardest hit neighborhoods in Wave 1, nearly half (49%) were among the hardest hit again in Wave 3.
+
+This pattern was less noticeable in Wave 2, when only 31% of the original 45 neighborhoods remained among those with the highest mortality rates. This was not enough to establish a clear pattern between the first two waves.
+
+One challenge was that NYC Health does not report monthly neighborhood death rates when fewer than five deaths occurred. We tested different ways of accounting for these missing values and found that treating them as zero made mortality patterns appear more consistent than they actually were.
+
+**What this means.** Neighborhoods that experienced high mortality rates early in the pandemic were often hit hard again, particularly in Wave 3. However, this pattern was not consistent throughout the pandemic.
+
+### Socioeconomic Conditions and COVID-19 Mortality
+
+**How strongly were poverty and median household income associated with COVID-19 mortality? (SQ2: socioeconomic conditions)**
+
+*Full analysis: [Jeffrey Flores's Individual Report](https://jeffflores-create.github.io/STA9750-2026-FALL/individual_report.html)*
+
+We wanted to understand how poverty and household income were related to COVID-19 mortality. To answer this question, we combined NYC Health mortality data with the U.S. Census Bureau's American Community Survey socioeconomic data across 177 neighborhoods.
+
+Household income showed the stronger relationship with mortality. Neighborhoods with higher household incomes tended to have lower mortality rates, while neighborhoods with higher poverty rates tended to have higher mortality rates.
+
+However, the relationship between poverty and mortality became negative when household income was taken into account. This finding should be interpreted with caution because poverty and household income are closely related.
+
+In the final regression model after accounting for poverty, a $10,000 increase in household income was associated with 15.5% lower mortality. Together, these two characteristics explained approximately 65.4% of the variation in mortality rates on a logarithmic scale.
+
+**What this means.** Socioeconomic conditions, particularly household income, play an important role in understanding mortality disparities across NYC. However, healthcare access, underlying health conditions, and age may also help explain these differences.
+
+
+### Neighborhood Health Characteristics
+
+**How are health and healthcare access related to COVID-19 mortality across NYC neighborhoods? (SQ3: health and healthcare access)**
+
+*Full analysis: [Leonard Kiplagat's Individual Report](https://lkipl000.github.io/STA9750-2026-FALL/individual_report.html)*
+
+We examined whether less healthy neighborhoods or those with limited access to medical care experienced higher COVID-19 mortality. We matched NYC Health's death counts for all 177 neighborhoods with CDC estimates of chronic conditions, health insurance coverage, and routine checkups.
+
+Heart disease showed the strongest individual association with mortality. Neighborhoods with higher rates of heart disease generally experienced higher COVID-19 mortality, with heart disease showing a stronger relationship with mortality than the percentage of residents aged 65 and older.
+
+Health insurance coverage also mattered. After accounting for age and health characteristics, neighborhoods with 20% of adults uninsured had an estimated mortality rate approximately one third higher than neighborhoods with 11% of adults uninsured.Together, age, insurance coverage, routine checkups, and heart disease accounted for approximately 80% of the variation in mortality rates on a logarithmic scale. 
+
+**What this means.** Improving access to healthcare and addressing chronic health conditions could be important considerations when preparing for future public health emergencies. Neighborhoods such as Coney Island, Brighton Beach, and Flushing may benefit from greater attention to chronic disease management, while Corona and the South Bronx may benefit from improved insurance coverage and healthcare outreach.
+
+
+### Population Density and Household Crowding
+
+**Did more densely populated or crowded neighborhoods experience higher mortality? (SQ4: population density and household crowding)**
+
+*Full analysis: [Edgar Rios's Individual Report](https://e2gar.github.io/STA9750-2026-FALL/individual_report.html)*
+
+Living in a densely populated neighborhood is not the same as living in a crowded household. We wanted to see which of these two living conditions was more closely related to COVID-19 mortality across NYC.
+
+Neighborhoods with higher population density tended to have lower mortality rates. Manhattan, for example, had the highest median population density but the lowest median mortality rate among the five boroughs. Household crowding, on the other hand, showed a slight positive relationship with mortality.
+
+Population density alone explained about 15.4% of the variation in mortality rates, compared to less than 1% for household crowding. Together, they explained only 17.4%, suggesting that other factors may play a larger role.
+
+**What this means.** Living in a densely populated neighborhood did not necessarily mean higher mortality rates. This does not mean that population density protected residents from COVID-19. Other factors, such as age, income, and access to healthcare, may help explain why we saw this pattern.
+
+
+
+## Integration of Findings
+
+Our individual analyses examined different neighborhood characteristics associated with COVID-19 mortality. However, these characteristics are often connected. To better understand these relationships, we combined socioeconomic, health, healthcare, and residential characteristics across all 177 neighborhoods.
+
+### Understanding Mortality Disparities
+
+Together, the eight neighborhood characteristics explained approximately 83.1% of the variation in mortality on a logarithmic scale. To better understand the importance of each category, we examined how much explanatory information was lost when each category was removed from our analysis, meaning we did separate models for each.
+
+As illustrated in the figure below, health and healthcare characteristics provided the largest additional contribution, followed by socioeconomic conditions. In contrast, population density and household crowding (Residential) provided relatively little additional information after accounting for the other neighborhood characteristics.
+
+![](integration/overall_contribution.png){width="100%"}
+### How These Relationships Varied Across Pandemic Waves
+
+To determine whether our findings remained consistent over time, we did our analysis above across three pandemic waves. However, some monthly death counts were withheld, approximately 14% of monthly mortality observations were unavailable during the first wave, increasing to 31% and 32% during the second and third waves, respectively.
+
+To address this, we examined three scenarios in which we assumed zero, two, or four deaths for each month with undisclosed death counts. If a month did have a death count, they remained unchanged across the three scenarios. To avoid overestimating mortality, we limited our estimates based on the remaining deaths that could be accounted for within each neighborhood's officially reported total.
+
+![](integration/pandemic_wave_contribution.png){width="100%"}
+
+Socioeconomic conditions consistently helped explain mortality differences across all three waves. Health and healthcare also played an important role, although their contribution varied across waves. Population density and household crowding provided relatively little additional information.
+
+Overall, our findings suggest that mortality disparities across NYC are better understood by considering socioeconomic and health characteristics together.
+
+
+## Limitations
+
+**Persistence of Mortality Across Pandemic Waves (SQ1)**
+
+NYC Health reports monthly COVID-19 death rates for 177 modified ZIP Code areas from March 2020 to September 2025. One limitation is that these areas combine smaller ZIP Codes, meaning their boundaries may differ from standard ZIP Code areas. Another limitation is that NYC Health does not report monthly death rates when fewer than five deaths occur in an area. As a result, 63% of monthly mortality observations between March 2020 and February 2022 were unavailable, making comparisons across pandemic waves more difficult.
+
+**Socioeconomic Conditions (SQ2)**
+
+Median household income was approximated using available Census estimates. Additionally, the strong relationship between poverty and income made it difficult to interpret their individual associations with mortality.
+
+
+**Neighborhood Health Characteristics (SQ3)**
+
+The CDC health figures are statistical estimates, not counts, and they are partly built from each area's age and demographic mix, so health and age cannot be fully separated. Death rates are not age-adjusted and because we study neighborhoods, not individuals, we cannot say that any particular uninsured person was more likely to die, only that neighborhoods with more uninsured residents lost more people.
+
+**Population Density and Household Crowding (SQ4)**
+
+Population density and household crowding were measured using 2020 Census estimates, which may not capture changes in living conditions throughout the pandemic.
+
+
+## Conclusion and Future Directions
+
+Overall, our analysis revealed that differences in COVID-19 mortality across New York City cannot be attributed to a single neighborhood characteristic. Rather, socioeconomic conditions, underlying health conditions, and access to healthcare collectively helped explain why certain neighborhoods experienced higher mortality rates than others. Socioeconomic conditions were particularly consistent in explaining mortality disparities across the three pandemic waves. On the other hand,Population density and household crowding provided relatively little additional information when other neighborhood characteristics were considered. Ultimately, our hope is that our work provides a start for identifying vulnerable neighborhoods and developing more targeted public health responses in the future to help as much death as we can.
+
+### Proposals for Future Work
+
+If this project continued beyond the semester, we would recommend two steps to a client or public health agency.
+
+**1. Expand the variables.** Our analysis leaves out several factors that likely shaped who died. We would add age demographics in finer detail (for example, residents aged 75 and older), vaccination rates, a wider set of underlying health conditions, and better measures of access to healthcare, such as distance to the nearest hospital and hospital capacity.
+
+**2. Guide public health action.** The combined model could become a simple neighborhood vulnerability score that public health officials update each year. They could use it to identify vulnerable neighborhoods early and target resources where they are needed most. The goal is to act before the next public health emergency, not after it.
+
+## References
+
+### Prior Literature
+
+- Zhong, X., Zhou, Z., Li, G., Kwizera, M. H., Muennig, P., & Chen, Q. (2022). [Neighborhood disparities in COVID-19 outcomes in New York City over the first two waves of the outbreak](https://doi.org/10.1016/j.annepidem.2022.04.008). *Annals of Epidemiology, 70*, 45–52.
+
+- De, P. K., & Price, T. (2021). [Pre-existing economic conditions and COVID-19 infections and mortality in New York City](https://doi.org/10.1353/hpu.2021.0177). *Journal of Health Care for the Poor and Underserved, 32*(4), 1978–1994.
+
+### Data Sources
+
+- NYC Department of Health and Mental Hygiene (NYC Health). [COVID-19 Data](https://github.com/nychealth/coronavirus-data).
+
+- U.S. Census Bureau. (2020). [American Community Survey (ACS), Five-Year Estimates](https://www.census.gov/programs-surveys/acs).
+
+- U.S. Census Bureau. (2020). [TIGER/Line Shapefiles](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html).
+
+- Centers for Disease Control and Prevention (CDC). [PLACES: Local Data for Better Health](https://www.cdc.gov/places).

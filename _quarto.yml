@@ -25,6 +25,8 @@ website:
             href: mp04.qmd
       - text: "INDIVIDUAL REPORT"
         href: individual_report.qmd
+      - text: "FINAL PROJECT SUMMARY"
+        href: summary_report.qmd
 
 format:
   html:
