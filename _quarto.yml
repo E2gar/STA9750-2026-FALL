@@ -23,6 +23,9 @@ website:
             href: mp03.qmd
           - text: "Mini-Project #04"
             href: mp04.qmd
+      - text: "INDIVIDUAL REPORT"
+        href: individual_report.qmd
+
 format:
   html:
     theme: sandstone

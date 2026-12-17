@@ -1,0 +1,1676 @@
+---
+title: "COVID-19 Mortality Across New York City: Population vs. Household Crowding"
+subtitle: "STA 9750 Final Project — Individual Report (Specific Question 4)"
+author: "Edgar Rios"
+date: "2026-12-17"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    code-tools: true
+    number-sections: true
+execute:
+  warning: false
+  message: false
+---
+
+::: {.callout-note}
+
+This report answers **Specific Question 4 (SQ4)** of our team project. The team's [summary report](summary_report.html) combines it with the other specific questions to answer our overarching question.
+:::
+
+## Introduction
+
+COVID-19 mortality varied substantially across New York City neighborhoods. This project examined the neighborhood characteristics associated with those geographic differences.
+
+The overarching research question was:
+
+**What neighborhood characteristics are associated with geographic differences in COVID-19 mortality across New York City?**
+
+My specific research question (SQ4) was:
+
+**Which was more strongly associated with COVID-19 mortality rates across NYC: population density or household crowding?**
+
+Population density measures residents per square mile, while household crowding measures the percentage of households with more than one person per room. Densely populated neighborhoods do not necessarily have more crowded households.
+
+I combined NYC Health mortality data with U.S. Census Bureau population, housing, and geographic data. Exploratory analysis, correlations, and regression models were used to compare the two characteristics across NYC. The analysis considered both the direction of each relationship and its strength, including whether either measure provided additional explanatory value after accounting for the other.
+
+## Data Acquisition
+
+Three datasets provided mortality, population, housing, and land area measurements.
+
+### Required R Packages
+
+```{r}
+#| label: load-packages
+
+library(tidyverse)
+library(tidycensus)
+library(tigris)
+library(sf)
+library(patchwork)
+library(gt)
+library(broom)
+library(plotly)
+```
+
+### COVID-19 Mortality Data
+
+The [NYC Health COVID-19 Data Repository](https://github.com/nychealth/coronavirus-data) provided cumulative COVID-19 mortality rates at the Modified ZIP Code Tabulation Area (MODZCTA) level. Deaths per 100,000 residents allowed comparison across neighborhoods of different population sizes.
+
+```{r}
+#| label: acquire-covid-data
+
+covid <- read_csv(
+    "https://raw.githubusercontent.com/nychealth/coronavirus-data/master/totals/data-by-modzcta.csv"
+)
+```
+
+### American Community Survey (ACS) Data
+
+I retrieved the U.S. Census Bureau's [2020 American Community Survey (ACS)](https://www.census.gov/programs-surveys/acs) five-year estimates (2016–2020) through the Census API. These estimates provided population and housing information at the ZIP Code Tabulation Area (ZCTA) level around the beginning of the pandemic.
+
+| Variable | Description |
+|---|---|
+| B01003_001 | Total population |
+| B25014_001 | Total occupied housing units |
+| B25014_005 | Owner-occupied units with 1.01 to 1.50 occupants per room |
+| B25014_006 | Owner-occupied units with 1.51 to 2.00 occupants per room |
+| B25014_007 | Owner-occupied units with more than 2.00 occupants per room |
+| B25014_011 | Renter-occupied units with 1.01 to 1.50 occupants per room |
+| B25014_012 | Renter-occupied units with 1.51 to 2.00 occupants per room |
+| B25014_013 | Renter-occupied units with more than 2.00 occupants per room |
+
+Crowding included both owner-occupied and renter-occupied households with more than one occupant per room.
+
+```{r}
+#| label: acquire-census-data
+
+census_data <- get_acs(
+    geography = "zcta",
+    variables = c(
+        population = "B01003_001",
+        housing_total = "B25014_001",
+        owner_crowded_1 = "B25014_005",
+        owner_crowded_2 = "B25014_006",
+        owner_crowded_3 = "B25014_007",
+        renter_crowded_1 = "B25014_011",
+        renter_crowded_2 = "B25014_012",
+        renter_crowded_3 = "B25014_013"
+    ),
+    year = 2020,
+    survey = "acs5",
+    output = "wide"
+)
+```
+
+### Geographic Land Area Data
+
+The U.S. Census Bureau's [2020 TIGER/Line Shapefiles](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) provided ZCTA land area measurements. I used land area rather than total area to exclude bodies of water.
+
+| Variable | Description |
+|---|---|
+| ZCTA5CE20 | Five-digit ZCTA identifier |
+| ALAND20 | Land area in square meters |
+
+```{r}
+#| label: acquire-geographic-data
+
+zcta_geography <- zctas(
+    year = 2020,
+    cb = FALSE
+)
+```
+
+## Data Cleaning and Processing
+
+The main challenge was aligning Census ZCTAs with NYC Health MODZCTAs so that the two explanatory variables and mortality rates could be compared at the same geographic level.
+
+### Cleaning the COVID-19 Mortality Data
+
+I retained the MODZCTA identifier, neighborhood, borough, ZIP code label, and mortality rate. The identifier was converted to character for consistency with Census data.
+
+```{r}
+#| label: clean-covid-data
+
+covid_clean <- covid |>
+    select(
+        ZIP = MODIFIED_ZCTA,
+        neighborhood = NEIGHBORHOOD_NAME,
+        borough = BOROUGH_GROUP,
+        label,
+        mortality_rate = COVID_DEATH_RATE
+    ) |>
+    mutate(
+        ZIP = as.character(ZIP)
+    )
+
+glimpse(covid_clean)
+```
+
+The cleaned dataset contained 177 MODZCTAs and five variables.
+
+### Matching ZCTAs to MODZCTAs
+
+NYC Health used MODZCTAs, while Census data used standard ZCTAs.
+Some MODZCTAs represented multiple ZCTAs, meaning that a direct join by ZIP code could have excluded population and housing information from certain areas.
+To address this issue, I used the label column from the NYC Health dataset to create a mapping between each MODZCTA and its corresponding ZCTAs.
+
+
+```{r}
+#| label: create-zip-mapping
+
+zip_mapping <- covid_clean |>
+    select(ZIP, label) |>
+    separate_longer_delim(label, delim = ",") |>
+    mutate(
+        ZCTA = str_trim(label)
+    ) |>
+    select(ZIP, ZCTA)
+
+head(zip_mapping, 10)
+```
+
+The original ACS dataset covered ZCTAs across the United States. Using the mapping, I retained only records associated with NYC MODZCTAs.
+
+```{r}
+#| label: filter-nyc-census
+
+nyc_census <- census_data |>
+    filter(GEOID %in% zip_mapping$ZCTA)
+
+glimpse(nyc_census)
+```
+
+### Checking Unmatched ZCTAs
+
+I checked for mapped ZCTAs missing from the ACS dataset, since incomplete coverage could affect the resulting neighborhood estimates.
+
+```{r}
+#| label: check-unmatched-zctas
+
+unmatched_zips <- zip_mapping |>
+    anti_join(nyc_census, by = c("ZCTA" = "GEOID"))
+
+unmatched_zips |>
+    gt() |>
+    tab_header(
+        title = "Unmatched ZCTAs in the ACS Dataset"
+    ) |>
+    cols_label(
+        ZIP = "MODZCTA",
+        ZCTA = "Unmatched ZCTA"
+    )
+```
+
+I also calculated the matching rate.
+
+```{r}
+#| label: census-matching-summary
+
+zip_mapping |>
+    summarise(
+        total_zctas = n_distinct(ZCTA),
+        matched_zctas = n_distinct(
+            ZCTA[ZCTA %in% nyc_census$GEOID]
+        ),
+        unmatched_zctas = total_zctas - matched_zctas,
+        match_rate = matched_zctas / total_zctas
+    ) |>
+    gt() |>
+    tab_header(
+        title = "ACS Geographic Matching Summary"
+    ) |>
+    cols_label(
+        total_zctas = "Total ZCTAs",
+        matched_zctas = "Matched ZCTAs",
+        unmatched_zctas = "Unmatched ZCTAs",
+        match_rate = "Matching Rate"
+    ) |>
+    fmt_percent(
+        columns = match_rate,
+        decimals = 2
+    )
+```
+
+Of the 183 mapped ZCTAs, 180 matched the ACS data (98.36%). The unmatched ZCTAs were 10118, 11249, and 11243, corresponding to MODZCTAs 10001, 11211, and 11217, respectively. Despite the high matching rate, estimates for these three MODZCTAs may have been affected by incomplete coverage.
+
+### Preparing the Geographic Land Area Data
+
+I retained the mapped ZCTAs and converted land area from square meters to square miles.
+
+```{r}
+#| label: prepare-geographic-data
+
+zcta_area <- zcta_geography |>
+    st_drop_geometry() |>
+    select(
+        ZCTA = ZCTA5CE20,
+        land_area = ALAND20
+    ) |>
+    filter(ZCTA %in% zip_mapping$ZCTA) |>
+    mutate(
+        area_sq_miles = land_area / 2589988.11
+    )
+
+glimpse(zcta_area)
+```
+
+I checked for geographic records without ACS matches to avoid including land area without corresponding population counts.
+
+```{r}
+#| label: check-geographic-matches
+
+zcta_area |>
+    anti_join(nyc_census, by = c("ZCTA" = "GEOID")) |>
+    gt() |>
+    tab_header(
+        title = "Geographic Areas Without Matching ACS Data"
+    ) |>
+    cols_label(
+        ZCTA = "ZCTA",
+        land_area = "Land Area (sq. meters)",
+        area_sq_miles = "Land Area (sq. miles)"
+    ) |>
+    fmt_number(
+        columns = land_area,
+        decimals = 0
+    ) |>
+    fmt_number(
+        columns = area_sq_miles,
+        decimals = 4
+    )
+```
+
+ZCTA 11249, part of MODZCTA 11211, had approximately 0.7147 square miles of land but no matching ACS record. Its exclusion kept the population and land area calculations consistent across matched ZCTAs, although the resulting density estimate may not fully represent MODZCTA 11211. Including its land area without the associated population counts would have lowered the estimated density.
+
+### Combining Census and Geographic Data
+
+I joined the ACS and land area datasets by ZCTA, retaining only matched records. Crowded households were calculated by summing the six applicable ACS owner- and renter-occupied housing variables.
+
+```{r}
+#| label: combine-census-geographic-data
+
+nyc_density <- nyc_census |>
+    inner_join(zcta_area, by = c("GEOID" = "ZCTA")) |>
+    mutate(
+        crowded_households =
+            owner_crowded_1E +
+            owner_crowded_2E +
+            owner_crowded_3E +
+            renter_crowded_1E +
+            renter_crowded_2E +
+            renter_crowded_3E
+    ) |>
+    select(
+        ZCTA = GEOID,
+        population = populationE,
+        total_households = housing_totalE,
+        crowded_households,
+        area_sq_miles
+    )
+
+glimpse(nyc_density)
+```
+
+The combined dataset retained the following variables:
+
+| Variable | Description |
+|---|---|
+| `ZCTA` | Geographic identifier |
+| `population` | Total population |
+| `total_households` | Total occupied housing units |
+| `crowded_households` | Households with more than one occupant per room |
+| `area_sq_miles` | Land area in square miles |
+
+### Aggregating Data to the MODZCTA Level
+
+I summed population, household counts, crowded household counts, and land area across matched ZCTAs belonging to each MODZCTA.
+
+**Population Density**
+
+$$
+\text{Population Density} =
+\frac{\text{Total Population}}{\text{Land Area in Square Miles}}
+$$
+
+**Household Crowding Rate**
+
+$$
+\text{Crowding Rate} =
+\frac{\text{Crowded Households}}{\text{Total Households}}
+\times 100
+$$
+
+```{r}
+#| label: aggregate-modzcta-data
+
+nyc_density_summary <- zip_mapping |>
+    inner_join(nyc_density, by = "ZCTA") |>
+    group_by(ZIP) |>
+    summarise(
+        population = sum(population),
+        total_households = sum(total_households),
+        crowded_households = sum(crowded_households),
+        area_sq_miles = sum(area_sq_miles),
+        .groups = "drop"
+    ) |>
+    mutate(
+        population_density = population / area_sq_miles,
+        crowding_rate = 100 * crowded_households / total_households
+    )
+
+glimpse(nyc_density_summary)
+```
+
+Both measures were calculated from the aggregated totals rather than averaging ZCTA-level rates. This accounted for differences in population, household counts, and land area. Estimates were available for all 177 MODZCTAs, although some had incomplete ZCTA coverage.
+
+### Creating the Final Analytical Dataset
+
+I joined the aggregated estimates with COVID-19 mortality data by MODZCTA identifier.
+
+```{r}
+#| label: create-final-dataset
+
+nyc_covid_density <- covid_clean |>
+    inner_join(nyc_density_summary, by = "ZIP") |>
+    select(
+        ZIP,
+        neighborhood,
+        borough,
+        mortality_rate,
+        population,
+        total_households,
+        crowded_households,
+        area_sq_miles,
+        population_density,
+        crowding_rate
+    )
+
+glimpse(nyc_covid_density)
+```
+
+The final dataset retained all 177 MODZCTAs and contained 10 variables. Each observation represented one MODZCTA. Neighborhood names and borough identifiers were retained to support geographic comparisons and interactive exploration. The analysis focused on the following three:
+
+| Variable | Role | Unit of Measurement |
+|---|---|---|
+| `mortality_rate` | Response variable | COVID-19 deaths per 100,000 residents |
+| `population_density` | Explanatory variable | Residents per square mile |
+| `crowding_rate` | Explanatory variable | Percentage of crowded households |
+
+## Exploratory Data Analysis
+
+The exploratory analysis examined distributions, borough-level differences, extreme mortality rates, and relationships between the three main variables.
+
+### Descriptive Statistics
+
+The table summarized the central tendency, spread, and range of mortality and living conditions across the 177 MODZCTAs.
+
+```{r}
+#| label: descriptive-statistics
+
+descriptive_stats <- nyc_covid_density |>
+    select(
+        mortality_rate,
+        population_density,
+        crowding_rate
+    ) |>
+    pivot_longer(
+        everything(),
+        names_to = "Variable",
+        values_to = "Value"
+    ) |>
+    group_by(Variable) |>
+    summarise(
+        Mean = mean(Value),
+        SD = sd(Value),
+        Min = min(Value),
+        Q1 = quantile(Value, 0.25),
+        Median = median(Value),
+        Q3 = quantile(Value, 0.75),
+        Max = max(Value),
+        .groups = "drop"
+    ) |>
+    mutate(
+        Variable = recode(
+            Variable,
+            mortality_rate = "COVID-19 Mortality Rate",
+            population_density = "Population Density",
+            crowding_rate = "Household Crowding Rate"
+        )
+    )
+
+descriptive_stats |>
+    gt() |>
+    tab_header(
+        title = "Descriptive Statistics",
+        subtitle = "COVID-19 mortality and living conditions across NYC MODZCTAs"
+    ) |>
+    cols_label(
+        Variable = "Variable",
+        Mean = "Mean",
+        SD = "Std. Dev.",
+        Min = "Minimum",
+        Q1 = "25th Percentile",
+        Median = "Median",
+        Q3 = "75th Percentile",
+        Max = "Maximum"
+    ) |>
+    fmt_number(
+        columns = where(is.numeric),
+        decimals = 2
+    ) |>
+    tab_source_note(
+        source_note = "Source: NYC Health and U.S. Census Bureau."
+    )
+```
+
+### Distribution of Key Variables
+
+Histograms were used to examine the distribution of each variable.
+
+```{r}
+#| label: variable-distributions
+#| fig-width: 12
+#| fig-height: 5
+
+mortality_dist <- ggplot(
+    nyc_covid_density,
+    aes(x = mortality_rate)
+) +
+    geom_histogram(
+        bins = 20,
+        fill = "#64748B",
+        color = "white"
+    ) +
+    scale_x_continuous(labels = scales::comma) +
+    labs(
+        title = "COVID-19 Mortality",
+        x = "Deaths per 100,000 Residents",
+        y = "Number of MODZCTAs"
+    ) +
+    theme_minimal(base_size = 12)
+
+density_dist <- ggplot(
+    nyc_covid_density,
+    aes(x = population_density)
+) +
+    geom_histogram(
+        bins = 20,
+        fill = "#2878B5",
+        color = "white"
+    ) +
+    scale_x_continuous(labels = scales::comma) +
+    labs(
+        title = "Population Density",
+        x = "Residents per Square Mile",
+        y = NULL
+    ) +
+    theme_minimal(base_size = 12)
+
+crowding_dist <- ggplot(
+    nyc_covid_density,
+    aes(x = crowding_rate)
+) +
+    geom_histogram(
+        bins = 20,
+        fill = "#D97706",
+        color = "white"
+    ) +
+    scale_x_continuous(
+        labels = scales::label_number(suffix = "%")
+    ) +
+    labs(
+        title = "Household Crowding",
+        x = "Percentage of Crowded Households",
+        y = NULL
+    ) +
+    theme_minimal(base_size = 12)
+
+(mortality_dist + density_dist + crowding_dist) +
+    plot_annotation(
+        title = "Distribution of Mortality and Living Conditions",
+        subtitle = "Comparison across NYC MODZCTAs",
+        caption = "Source: NYC Health and U.S. Census Bureau.",
+        theme = theme(
+            plot.title = element_text(face = "bold", size = 20),
+            plot.subtitle = element_text(color = "gray40")
+        )
+    ) &
+    theme(
+        plot.title = element_text(face = "bold"),
+        panel.grid.minor = element_blank(),
+        axis.title = element_text(face = "bold")
+    )
+```
+
+Mortality rates were concentrated between approximately 300 and 800 deaths per 100,000 residents, with a few MODZCTAs exceeding 1,000.
+
+Population density was right-skewed: most areas had fewer than 75,000 residents per square mile, but some exceeded 100,000. Household crowding was also right-skewed, with most rates below 15% and a few above 20%. These extreme observations were worth considering when interpreting the regression results.
+
+### Borough-Level Comparisons
+
+Borough medians reduced the influence of extreme observations and represented typical MODZCTAs rather than population-weighted borough-wide rates.
+
+```{r}
+#| label: borough-summary
+
+borough_summary <- nyc_covid_density |>
+    group_by(borough) |>
+    summarise(
+        total_MODZCTAs = n(),
+        median_mortality = median(mortality_rate),
+        median_density = median(population_density),
+        median_crowding = median(crowding_rate),
+        .groups = "drop"
+    ) |>
+    arrange(desc(median_mortality))
+
+borough_summary |>
+    gt() |>
+    tab_header(
+        title = "Comparison of Living Conditions Across NYC Boroughs",
+        subtitle = "Median values across MODZCTAs within each borough"
+    ) |>
+    cols_label(
+        borough = "Borough",
+        total_MODZCTAs = "MODZCTAs",
+        median_mortality = "Median Mortality Rate",
+        median_density = "Median Population Density",
+        median_crowding = "Median Crowding Rate"
+    ) |>
+    fmt_number(
+        columns = c(median_mortality, median_density),
+        decimals = 1
+    ) |>
+    fmt_number(
+        columns = median_crowding,
+        decimals = 2,
+        pattern = "{x}%"
+    ) |>
+    tab_source_note(
+        source_note = "Mortality is measured per 100,000 residents and population density in residents per square mile."
+    ) |>
+    tab_source_note(
+        source_note = "Source: NYC Health and U.S. Census Bureau."
+    )
+```
+
+The Bronx had the highest median mortality rate (585.3 deaths per 100,000 residents) and household crowding rate (11.57%). Manhattan had the lowest median mortality rate (309.0), despite the highest median population density (81,041.6 residents per square mile). Staten Island had the lowest median density and crowding.
+
+This contrast suggested that higher population density did not necessarily correspond to higher mortality. The boxplots below examined variation within each borough.
+
+```{r}
+#| label: borough-distributions
+#| fig-width: 12
+#| fig-height: 6
+
+borough_mortality <- ggplot(
+    nyc_covid_density,
+    aes(x = borough, y = mortality_rate)
+) +
+    geom_boxplot(
+        fill = "#64748B",
+        alpha = 0.7
+    ) +
+    scale_y_continuous(labels = scales::comma) +
+    labs(
+        title = "COVID-19 Mortality",
+        x = NULL,
+        y = "Deaths per 100,000 Residents"
+    ) +
+    theme_minimal(base_size = 12)
+
+borough_density <- ggplot(
+    nyc_covid_density,
+    aes(x = borough, y = population_density)
+) +
+    geom_boxplot(
+        fill = "#2878B5",
+        alpha = 0.7
+    ) +
+    scale_y_continuous(labels = scales::comma) +
+    labs(
+        title = "Population Density",
+        x = NULL,
+        y = "Residents per Square Mile"
+    ) +
+    theme_minimal(base_size = 12)
+
+borough_crowding <- ggplot(
+    nyc_covid_density,
+    aes(x = borough, y = crowding_rate)
+) +
+    geom_boxplot(
+        fill = "#D97706",
+        alpha = 0.7
+    ) +
+    scale_y_continuous(
+        labels = scales::label_number(suffix = "%")
+    ) +
+    labs(
+        title = "Household Crowding",
+        x = NULL,
+        y = "Percentage of Crowded Households"
+    ) +
+    theme_minimal(base_size = 12)
+
+(borough_mortality + borough_density + borough_crowding) +
+    plot_annotation(
+        title = "Geographic Differences Across NYC Boroughs",
+        subtitle = "Comparing mortality rates, population density, and household crowding",
+        caption = "Source: NYC Health and U.S. Census Bureau.",
+        theme = theme(
+            plot.title = element_text(face = "bold", size = 20),
+            plot.subtitle = element_text(color = "gray40")
+        )
+    ) &
+    theme(
+        plot.title = element_text(face = "bold"),
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        axis.title = element_text(face = "bold"),
+        panel.grid.minor = element_blank()
+    )
+```
+
+Brooklyn contained several unusually high mortality observations, some exceeding 1,000 deaths per 100,000 residents. Population density varied considerably within Manhattan but was relatively low and consistent in Staten Island. Household crowding varied substantially in the Bronx, while Brooklyn and Queens had outliers exceeding 20%.
+
+Variation within boroughs supported conducting the analysis at the MODZCTA level rather than relying solely on borough-level summaries.
+
+### Exploring Neighborhood-Level Differences
+
+I compared the ten MODZCTAs with the highest and lowest mortality rates to explore differences in their living conditions.
+
+```{r}
+#| label: highest-mortality-neighborhoods
+
+nyc_covid_density |>
+    slice_max(
+        order_by = mortality_rate,
+        n = 10,
+        with_ties = FALSE
+    ) |>
+    select(
+        ZIP,
+        neighborhood,
+        borough,
+        mortality_rate,
+        population_density,
+        crowding_rate
+    ) |>
+    gt() |>
+    tab_header(
+        title = "Neighborhoods with the Highest COVID-19 Mortality Rates",
+        subtitle = "Comparison of population density and household crowding"
+    ) |>
+    cols_label(
+        ZIP = "MODZCTA",
+        neighborhood = "Neighborhood",
+        borough = "Borough",
+        mortality_rate = "Mortality Rate",
+        population_density = "Population Density",
+        crowding_rate = "Crowding Rate"
+    ) |>
+    fmt_number(
+        columns = mortality_rate,
+        decimals = 1
+    ) |>
+    fmt_number(
+        columns = population_density,
+        decimals = 0
+    ) |>
+    fmt_number(
+        columns = crowding_rate,
+        decimals = 2,
+        pattern = "{x}%"
+    ) |>
+    data_color(
+        columns = mortality_rate,
+        palette = c("#FEE2E2", "#DC2626")
+    ) |>
+    tab_source_note(
+        source_note = "Mortality is measured per 100,000 residents and population density in residents per square mile."
+    ) |>
+    tab_source_note(
+        source_note = "Source: NYC Health and U.S. Census Bureau."
+    )
+```
+
+
+
+```{r}
+#| label: lowest-mortality-neighborhoods
+
+nyc_covid_density |>
+    slice_min(
+        order_by = mortality_rate,
+        n = 10,
+        with_ties = FALSE
+    ) |>
+    select(
+        ZIP,
+        neighborhood,
+        borough,
+        mortality_rate,
+        population_density,
+        crowding_rate
+    ) |>
+    gt() |>
+    tab_header(
+        title = "Neighborhoods with the Lowest COVID-19 Mortality Rates",
+        subtitle = "Comparison of population density and household crowding"
+    ) |>
+    cols_label(
+        ZIP = "MODZCTA",
+        neighborhood = "Neighborhood",
+        borough = "Borough",
+        mortality_rate = "Mortality Rate",
+        population_density = "Population Density",
+        crowding_rate = "Crowding Rate"
+    ) |>
+    fmt_number(
+        columns = mortality_rate,
+        decimals = 1
+    ) |>
+    fmt_number(
+        columns = population_density,
+        decimals = 0
+    ) |>
+    fmt_number(
+        columns = crowding_rate,
+        decimals = 2,
+        pattern = "{x}%"
+    ) |>
+    data_color(
+        columns = mortality_rate,
+        palette = c("#DCFCE7", "#16A34A")
+    ) |>
+    tab_source_note(
+        source_note = "Mortality is measured per 100,000 residents and population density in residents per square mile."
+    ) |>
+    tab_source_note(
+        source_note = "Source: NYC Health and U.S. Census Bureau."
+    )
+```
+
+Brooklyn and Queens accounted for seven of the ten highest-mortality MODZCTAs. East New York (11239) had the highest rate, at 1,612.6 deaths per 100,000 residents, despite relatively low density and crowding.
+
+Nine of the ten lowest-mortality MODZCTAs were in Manhattan. The Financial District (10005) had the lowest rate (11.4), despite a population density of 118,900 residents per square mile and a crowding rate of 13.21%.
+
+Higher-mortality areas generally had lower population densities than lower-mortality areas, while crowding showed no clear pattern. These comparisons suggested a possible negative density–mortality relationship but could not establish its strength across all neighborhoods.
+
+### Correlation Analysis
+
+Pearson correlations compared the linear associations among the three variables across all 177 MODZCTAs.
+
+```{r}
+#| label: correlation-analysis
+
+correlation_results <- nyc_covid_density |>
+    summarise(
+        density_correlation = cor(population_density, mortality_rate),
+        crowding_correlation = cor(crowding_rate, mortality_rate)
+    )
+
+correlation_matrix <- nyc_covid_density |>
+    select(
+        mortality_rate,
+        population_density,
+        crowding_rate
+    ) |>
+    cor()
+
+correlation_matrix |>
+    as.data.frame() |>
+    rownames_to_column("Variable") |>
+    mutate(
+        Variable = recode(
+            Variable,
+            mortality_rate = "COVID-19 Mortality",
+            population_density = "Population Density",
+            crowding_rate = "Household Crowding"
+        )
+    ) |>
+    gt() |>
+    tab_header(
+        title = "Correlation Matrix",
+        subtitle = "Pearson correlation coefficients across NYC MODZCTAs"
+    ) |>
+    cols_label(
+        Variable = "",
+        mortality_rate = "COVID-19 Mortality",
+        population_density = "Population Density",
+        crowding_rate = "Household Crowding"
+    ) |>
+    fmt_number(
+        columns = where(is.numeric),
+        decimals = 3
+    ) |>
+    data_color(
+        columns = where(is.numeric),
+        palette = c("#B91C1C", "#FFFFFF", "#2878B5"),
+        domain = c(-1, 1)
+    ) |>
+    tab_source_note(
+        source_note = "Source: NYC Health and U.S. Census Bureau."
+    )
+```
+
+Population density had a moderate negative correlation with mortality ($r = -0.392$), whereas household crowding had a very weak positive correlation ($r = 0.075$). More densely populated neighborhoods tended to have lower mortality rates.
+
+The weak positive correlation between density and crowding ($r = 0.169$) supported treating them as distinct measures. Population density had the stronger individual linear association with mortality, but these correlations did not account for the other predictor.
+
+### Visualizing the Relationships
+
+Interactive scatterplots used a reusable function, fitted regression lines, and 95% confidence bands. Readers can hover over observations to explore individual neighborhood characteristics.
+
+```{r}
+#| label: create-scatterplot-function
+
+create_scatterplot <- function(data, predictor, title,
+                               x_label, point_color,
+                               line_color, x_formatter) {
+
+    # Calculate correlation and R-squared
+    r <- cor(data[[predictor]], data$mortality_rate)
+    r_squared <- r^2
+
+    # Create interactive hover information
+    data <- data |>
+        mutate(
+            hover_text = paste0(
+                "Neighborhood: ", neighborhood,
+                "<br>Borough: ", borough,
+                "<br>MODZCTA: ", ZIP,
+                "<br>Mortality Rate: ",
+                round(mortality_rate, 2),
+                " deaths per 100,000 residents",
+                "<br>Population Density: ",
+                scales::comma(population_density, accuracy = 1),
+                " people per sq. mile",
+                "<br>Household Crowding: ",
+                round(crowding_rate, 2), "%"
+            )
+        )
+
+    ggplot(
+        data,
+        aes(x = .data[[predictor]], y = mortality_rate)
+    ) +
+        geom_point(
+            aes(text = hover_text),
+            color = point_color,
+            alpha = 0.65,
+            size = 2.5
+        ) +
+        geom_smooth(
+            method = "lm",
+            formula = y ~ x,
+            color = line_color,
+            fill = point_color,
+            alpha = 0.15,
+            linewidth = 1
+        ) +
+        scale_x_continuous(labels = x_formatter) +
+        scale_y_continuous(labels = scales::comma) +
+        labs(
+            title = title,
+            subtitle = paste0(
+                "Pearson correlation: r = ",
+                round(r, 3),
+                " | R² = ",
+                round(r_squared, 5)
+            ),
+            x = x_label,
+            y = "COVID-19 Deaths per 100,000 Residents"
+        ) +
+        theme_minimal(base_size = 13) +
+        theme(
+            plot.title = element_text(face = "bold", size = 18),
+            plot.subtitle = element_text(color = "gray40"),
+            panel.grid.minor = element_blank(),
+            axis.title = element_text(face = "bold"),
+            plot.title.position = "plot"
+        )
+}
+```
+
+A shared mortality axis allowed direct comparison.
+
+```{r}
+#| label: mortality-scatterplots
+#| fig-width: 12
+#| fig-height: 8
+
+density_plot <- create_scatterplot(
+    data = nyc_covid_density,
+    predictor = "population_density",
+    title = "Population Density",
+    x_label = "People per Square Mile",
+    point_color = "#2878B5",
+    line_color = "#174A73",
+    x_formatter = scales::label_comma()
+)
+
+crowding_plot <- create_scatterplot(
+    data = nyc_covid_density,
+    predictor = "crowding_rate",
+    title = "Household Crowding",
+    x_label = "Crowded Households (%)",
+    point_color = "#D97706",
+    line_color = "#92400E",
+    x_formatter = scales::label_number(suffix = "%")
+)
+
+# Calculate correlation coefficients
+density_r <- cor(
+    nyc_covid_density$population_density,
+    nyc_covid_density$mortality_rate
+)
+
+crowding_r <- cor(
+    nyc_covid_density$crowding_rate,
+    nyc_covid_density$mortality_rate
+)
+
+# Combine interactive scatterplots
+subplot(
+    ggplotly(density_plot, tooltip = "text"),
+    ggplotly(crowding_plot, tooltip = "text"),
+    nrows = 1,
+    shareY = TRUE,
+    titleX = TRUE,
+    titleY = FALSE,
+    margin = 0.08
+) |>
+    layout(
+        title = list(
+            text = paste0(
+                "<b>Population Density, Household Crowding, and COVID-19 Mortality</b>",
+                "<br><sup>Comparing population density and household crowding across ",
+                nrow(nyc_covid_density),
+                " MODZCTAs</sup>"
+            ),
+            x = 0.5,
+            xanchor = "center",
+            font = list(size = 19)
+        ),
+        annotations = list(
+            list(
+                text = paste0(
+                    "<b>Population Density</b><br>",
+                    "r = ", round(density_r, 3),
+                    " | R² = ", round(density_r^2, 5)
+                ),
+                x = 0.21,
+                y = 1.12,
+                xref = "paper",
+                yref = "paper",
+                xanchor = "center",
+                showarrow = FALSE,
+                font = list(size = 13)
+            ),
+            list(
+                text = paste0(
+                    "<b>Household Crowding</b><br>",
+                    "r = ", round(crowding_r, 3),
+                    " | R² = ", round(crowding_r^2, 5)
+                ),
+                x = 0.79,
+                y = 1.12,
+                xref = "paper",
+                yref = "paper",
+                xanchor = "center",
+                showarrow = FALSE,
+                font = list(size = 13)
+            ),
+            list(
+                text = "Source: NYC Health and U.S. Census Bureau.",
+                x = 1,
+                y = -0.30,
+                xref = "paper",
+                yref = "paper",
+                xanchor = "right",
+                showarrow = FALSE,
+                font = list(size = 10, color = "gray50")
+            )
+        ),
+        yaxis = list(
+            title = list(
+                text = "COVID-19 Deaths per 100,000 Residents",
+                font = list(size = 12)
+            )
+        ),
+        showlegend = FALSE,
+        hovermode = "closest",
+        margin = list(
+            t = 150,
+            b = 120,
+            l = 85,
+            r = 25
+        )
+    )
+```
+
+Population density showed a noticeable downward trend, while household crowding's fitted line was nearly flat. The spread around both lines indicated substantial unexplained variation. The fitted line for density explained approximately 15.4% of mortality variation, compared with only 0.56% for crowding. Regression analysis examined whether this difference persisted when the predictors were considered together.
+
+## Regression Analysis
+
+Simple and multiple regression models compared the two predictors individually and after, accounting for one another.
+
+### Simple Linear Regression Models
+
+**Model 1: Population Density**
+
+$$
+Y_i = \beta_0 + \beta_1 D_i + \epsilon_i
+$$
+
+**Model 2: Household Crowding**
+
+$$
+Y_i = \beta_0 + \beta_1 C_i + \epsilon_i
+$$
+
+where $Y_i$ is COVID-19 mortality, $D_i$ is population density, and $C_i$ is household crowding for MODZCTA $i$.
+
+```{r}
+#| label: simple-regression-models
+
+model_density <- lm(
+    mortality_rate ~ population_density,
+    data = nyc_covid_density
+)
+
+model_crowding <- lm(
+    mortality_rate ~ crowding_rate,
+    data = nyc_covid_density
+)
+```
+
+
+
+```{r}
+#| label: simple-regression-results
+
+bind_rows(
+    tidy(model_density) |>
+        mutate(Model = "Population Density"),
+    tidy(model_crowding) |>
+        mutate(Model = "Household Crowding")
+) |>
+    filter(term != "(Intercept)") |>
+    select(
+        Model,
+        estimate,
+        std.error,
+        statistic,
+        p.value
+    ) |>
+    gt() |>
+    tab_header(
+        title = "Simple Linear Regression Results",
+        subtitle = "Individual relationships with COVID-19 mortality"
+    ) |>
+    cols_label(
+        Model = "Explanatory Variable",
+        estimate = "Coefficient",
+        std.error = "Standard Error",
+        statistic = "t-statistic",
+        p.value = "p-value"
+    ) |>
+    fmt_number(
+        columns = c(estimate, std.error),
+        decimals = 6
+    ) |>
+    fmt_number(
+        columns = statistic,
+        decimals = 3
+    ) |>
+    fmt_scientific(
+        columns = p.value,
+        decimals = 3
+    ) |>
+    tab_source_note(
+        source_note = "Source: NYC Health and U.S. Census Bureau."
+    )
+```
+
+Population density had a significant negative association with mortality ($\hat{\beta}_1 = -0.002853$, $p < 0.001$). An increase of 1,000 residents per square mile was associated with 2.85 fewer deaths per 100,000 residents.
+
+Household crowding had a positive but statistically insignificant association ($\hat{\beta}_1 = 3.507164$, $p = 0.3211$). A one-percentage-point increase in crowding was associated with 3.51 additional deaths per 100,000 residents.
+
+Because the predictors used different units, $R^2$ and adjusted $R^2$ were used to compare model fit rather than directly comparing unstandardized coefficients.
+
+```{r}
+#| label: simple-model-performance
+
+bind_rows(
+    glance(model_density) |>
+        mutate(Model = "Population Density"),
+    glance(model_crowding) |>
+        mutate(Model = "Household Crowding")
+) |>
+    select(
+        Model,
+        r.squared,
+        adj.r.squared
+    ) |>
+    gt() |>
+    tab_header(
+        title = "Simple Regression Model Performance"
+    ) |>
+    cols_label(
+        Model = "Model",
+        r.squared = "R²",
+        adj.r.squared = "Adjusted R²"
+    ) |>
+    fmt_percent(
+        columns = c(r.squared, adj.r.squared),
+        decimals = 2
+    ) |>
+    tab_source_note(
+        source_note = "Source: NYC Health and U.S. Census Bureau."
+    )
+```
+
+Population density explained 15.35% of mortality variation, compared with 0.56% for household crowding. Crowding's slightly negative adjusted $R^2$ (-0.01%) further indicated its limited explanatory power when examined independently.
+
+### Multiple Linear Regression Model
+
+The combined model examined each variable's association with mortality while holding the other constant.
+
+$$
+Y_i = \beta_0 + \beta_1 D_i + \beta_2 C_i + \epsilon_i
+$$
+
+```{r}
+#| label: multiple-regression-model
+
+model_combined <- lm(
+    mortality_rate ~ population_density + crowding_rate,
+    data = nyc_covid_density
+)
+```
+
+
+
+```{r}
+#| label: multiple-regression-results
+
+tidy(model_combined, conf.int = TRUE) |>
+    mutate(
+        term = recode(
+            term,
+            "(Intercept)" = "Intercept",
+            population_density = "Population Density",
+            crowding_rate = "Household Crowding"
+        )
+    ) |>
+    gt() |>
+    tab_header(
+        title = "Multiple Linear Regression Results",
+        subtitle = "Population density and household crowding"
+    ) |>
+    cols_label(
+        term = "Variable",
+        estimate = "Coefficient",
+        std.error = "Standard Error",
+        statistic = "t-statistic",
+        p.value = "p-value",
+        conf.low = "Lower Bound",
+        conf.high = "Upper Bound"
+    ) |>
+    tab_spanner(
+        label = "95% Confidence Interval",
+        columns = c(conf.low, conf.high)
+    ) |>
+    fmt_number(
+        columns = c(
+            estimate,
+            std.error,
+            conf.low,
+            conf.high
+        ),
+        decimals = 6
+    ) |>
+    fmt_number(
+        columns = statistic,
+        decimals = 3
+    ) |>
+    fmt_scientific(
+        columns = p.value,
+        decimals = 3
+    ) |>
+    tab_source_note(
+        source_note = "Source: NYC Health and U.S. Census Bureau."
+    )
+```
+
+Population density remained negatively associated with mortality after accounting for crowding ($\hat{\beta}_1 = -0.003031$, $p < 0.001$). An additional 1,000 residents per square mile was associated with 3.03 fewer deaths per 100,000 residents, holding crowding constant.
+
+Household crowding showed a significant positive association after accounting for density ($\hat{\beta}_2 = 6.789920$, $p = 0.03925$). A one-percentage-point increase in crowding was associated with 6.79 additional deaths per 100,000 residents, holding density constant. Both 95% confidence intervals excluded zero.
+
+Notably, crowding became statistically significant once density was included, and its coefficient increased from 3.51 to 6.79.
+
+### Comparing Model Performance
+
+I compared $R^2$ and adjusted $R^2$ to assess whether including both variables improved model fit.
+
+```{r}
+#| label: compare-regression-models
+
+model_comparison <- tibble(
+    Model = c(
+        "Population Density",
+        "Household Crowding",
+        "Combined Model"
+    ),
+    R_squared = c(
+        summary(model_density)$r.squared,
+        summary(model_crowding)$r.squared,
+        summary(model_combined)$r.squared
+    ),
+    Adjusted_R_squared = c(
+        summary(model_density)$adj.r.squared,
+        summary(model_crowding)$adj.r.squared,
+        summary(model_combined)$adj.r.squared
+    )
+)
+
+model_comparison |>
+    gt() |>
+    tab_header(
+        title = "Comparison of Regression Models",
+        subtitle = "Explanatory ability of each model"
+    ) |>
+    cols_label(
+        Model = "Regression Model",
+        R_squared = "R²",
+        Adjusted_R_squared = "Adjusted R²"
+    ) |>
+    fmt_percent(
+        columns = c(R_squared, Adjusted_R_squared),
+        decimals = 2
+    ) |>
+    tab_source_note(
+        source_note = "Response variable: COVID-19 mortality rate."
+    ) |>
+    tab_source_note(
+        source_note = "Source: NYC Health and U.S. Census Bureau."
+    )
+```
+
+
+
+```{r}
+#| label: model-comparison-plot
+#| fig-width: 10
+#| fig-height: 4.8
+
+ggplot(
+    model_comparison,
+    aes(
+        x = reorder(Model, R_squared),
+        y = R_squared,
+        fill = Model
+    )
+) +
+    geom_col(width = 0.58) +
+    geom_text(
+        aes(label = scales::percent(R_squared, accuracy = 0.01)),
+        hjust = -0.2,
+        fontface = "bold",
+        color = "#374151",
+        size = 5
+    ) +
+    coord_flip(clip = "off") +
+    scale_y_continuous(
+        labels = scales::label_percent(),
+        breaks = seq(0, 0.20, 0.05),
+        expand = expansion(mult = c(0, 0.15))
+    ) +
+    scale_fill_manual(
+        values = c(
+            "Population Density" = "#A9CDEB",
+            "Household Crowding" = "#D1D5DB",
+            "Combined Model" = "#C4B5E5"
+        )
+    ) +
+    labs(
+        title = "Comparison of Regression Models",
+        subtitle = "Variation explained in COVID-19 mortality rates",
+        x = NULL,
+        y = "R²",
+        caption = paste(
+            "Source: NYC Health and U.S. Census Bureau |",
+            nrow(nyc_covid_density),
+            "MODZCTAs"
+        )
+    ) +
+    theme_minimal(base_size = 14) +
+    theme(
+        legend.position = "none",
+        plot.title = element_text(
+            face = "bold",
+            size = 21,
+            color = "#334155",
+            margin = margin(b = 8)
+        ),
+        plot.subtitle = element_text(
+            size = 12,
+            color = "#64748B",
+            margin = margin(b = 20)
+        ),
+        plot.caption = element_text(
+            size = 10,
+            color = "#64748B",
+            margin = margin(t = 15)
+        ),
+        axis.text.y = element_text(
+            face = "bold",
+            color = "#334155",
+            size = 12
+        ),
+        axis.text.x = element_text(
+            color = "#64748B",
+            size = 11
+        ),
+        axis.title.x = element_text(
+            face = "bold",
+            color = "#334155",
+            margin = margin(t = 10)
+        ),
+        panel.grid.major.x = element_line(
+            color = "#E5E7EB",
+            linetype = "dashed",
+            linewidth = 0.5
+        ),
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor = element_blank(),
+        plot.background = element_rect(
+            fill = "white",
+            color = NA
+        ),
+        plot.title.position = "plot",
+        plot.caption.position = "plot",
+        plot.margin = margin(20, 30, 20, 20)
+    )
+```
+
+
+The combined model had the highest $R^2$ (17.40%), followed by density (15.35%) and crowding (0.56%). Adding crowding to the density model increased explained variation by 2.05 percentage points. Adjusted $R^2$ also increased from 14.87% to 16.45%.
+
+Density accounted for most of the combined model's explanatory power. Crowding improved model fit even after adjustment for the additional predictor, but its contribution was limited. The standardized coefficients provided a more direct comparison of the two associations within the combined model.
+
+### Standardized Regression Coefficients
+
+I standardized mortality and both predictors to compare coefficient magnitudes on the same scale.
+
+$$
+Z = \frac{X - \bar{X}}{s}
+$$
+
+where $X$ is the original observation, $\bar{X}$ is the sample mean, and $s$ is the sample standard deviation.
+
+```{r}
+#| label: standardized-regression-model
+
+model_standardized <- lm(
+    scale(mortality_rate) ~
+        scale(population_density) +
+        scale(crowding_rate),
+    data = nyc_covid_density
+)
+```
+
+
+
+```{r}
+#| label: standardized-regression-results
+
+coefficient_data <- tidy(
+    model_standardized,
+    conf.int = TRUE
+) |>
+    filter(term != "(Intercept)") |>
+    mutate(
+        Predictor = case_when(
+            term == "scale(population_density)" ~ "Population Density",
+            term == "scale(crowding_rate)" ~ "Household Crowding"
+        )
+    )
+
+coefficient_data |>
+    select(
+        Predictor,
+        estimate,
+        std.error,
+        statistic,
+        p.value,
+        conf.low,
+        conf.high
+    ) |>
+    gt() |>
+    tab_header(
+        title = "Standardized Regression Results",
+        subtitle = "Comparing the relative strength of both explanatory variables"
+    ) |>
+    cols_label(
+        Predictor = "Explanatory Variable",
+        estimate = "Standardized Coefficient",
+        std.error = "Standard Error",
+        statistic = "t-statistic",
+        p.value = "p-value",
+        conf.low = "Lower Bound",
+        conf.high = "Upper Bound"
+    ) |>
+    tab_spanner(
+        label = "95% Confidence Interval",
+        columns = c(conf.low, conf.high)
+    ) |>
+    fmt_number(
+        columns = c(
+            estimate,
+            std.error,
+            statistic,
+            conf.low,
+            conf.high
+        ),
+        decimals = 4
+    ) |>
+    fmt_scientific(
+        columns = p.value,
+        decimals = 3
+    ) |>
+    tab_source_note(
+        source_note = "Source: NYC Health and U.S. Census Bureau."
+    )
+```
+
+
+
+```{r}
+#| label: standardized-coefficient-plot
+#| fig-width: 11
+#| fig-height: 4.8
+
+ggplot(
+    coefficient_data,
+    aes(
+        x = estimate,
+        y = Predictor,
+        color = Predictor
+    )
+) +
+    annotate(
+        "rect",
+        xmin = -Inf,
+        xmax = 0,
+        ymin = -Inf,
+        ymax = Inf,
+        fill = "#7EAFD6",
+        alpha = 0.12
+    ) +
+    annotate(
+        "rect",
+        xmin = 0,
+        xmax = Inf,
+        ymin = -Inf,
+        ymax = Inf,
+        fill = "#A6ADB8",
+        alpha = 0.15
+    ) +
+    geom_vline(
+        xintercept = 0,
+        linetype = "dashed",
+        color = "#64748B",
+        linewidth = 0.8
+    ) +
+    geom_errorbar(
+        aes(
+            xmin = conf.low,
+            xmax = conf.high
+        ),
+        orientation = "y",
+        width = 0.12,
+        linewidth = 1.2
+    ) +
+    geom_point(
+        aes(fill = Predictor),
+        shape = 21,
+        size = 5.5,
+        stroke = 1.2
+    ) +
+    geom_text(
+        aes(label = sprintf("%+.3f", estimate)),
+        vjust = -1.5,
+        size = 5,
+        fontface = "bold",
+        color = "#374151"
+    ) +
+    scale_fill_manual(
+        values = c(
+            "Population Density" = "#7EAFD6",
+            "Household Crowding" = "#A6ADB8"
+        )
+    ) +
+    scale_color_manual(
+        values = c(
+            "Population Density" = "#457CA8",
+            "Household Crowding" = "#6B7280"
+        )
+    ) +
+    scale_y_discrete(
+        limits = c(
+            "Household Crowding",
+            "Population Density"
+        ),
+        expand = expansion(add = 0.6)
+    ) +
+    scale_x_continuous(
+        breaks = scales::breaks_width(0.2),
+        expand = expansion(mult = 0.15)
+    ) +
+    labs(
+        title = "Population Density Shows a Stronger Association with Mortality",
+        subtitle = "Standardized regression coefficients with 95% confidence intervals",
+        x = "Standardized Regression Coefficient",
+        y = NULL,
+        caption = paste(
+            "Source: NYC Health and U.S. Census Bureau |",
+            nrow(nyc_covid_density),
+            "MODZCTAs"
+        )
+    ) +
+theme_minimal(base_size = 14) +
+    theme(
+        legend.position = "none",
+        plot.title = element_text(
+            face = "bold",
+            size = 19,
+            color = "#1F2937",
+            margin = margin(b = 8)
+        ),
+        plot.subtitle = element_text(
+            size = 12,
+            color = "#475569",
+            margin = margin(b = 20)
+        ),
+        plot.caption = element_text(
+            size = 10,
+            color = "#475569",
+            margin = margin(t = 15)
+        ),
+        axis.text.y = element_text(
+            face = "bold",
+            color = "#1F2937",
+            size = 12
+        ),
+        axis.text.x = element_text(
+            color = "#475569",
+            size = 11
+        ),
+        axis.title.x = element_text(
+            face = "bold",
+            color = "#1F2937",
+            margin = margin(t = 10)
+        ),
+        panel.grid.major.x = element_line(
+            color = "#B0B8C4",
+            linetype = "dashed",
+            linewidth = 0.5
+        ),
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor = element_blank(),
+        plot.background = element_rect(
+            fill = "white",
+            color = NA
+        ),
+        plot.title.position = "plot",
+        plot.caption.position = "plot",
+        plot.margin = margin(20, 30, 20, 20)
+    )
+```
+
+
+Population density had a standardized coefficient of -0.4163 ($p < 0.001$). A one-standard-deviation increase in density was associated with a 0.4163-standard-deviation decrease in mortality, holding crowding constant.
+
+Household crowding had a standardized coefficient of 0.1452 ($p = 0.03925$). A one-standard-deviation increase in crowding was associated with a 0.1452-standard-deviation increase in mortality, holding density constant.
+
+Both 95% confidence intervals excluded zero: -0.5543 to -0.2784 for density and 0.0072 to 0.2832 for crowding. However, crowding's lower bound was close to zero, indicating weaker statistical evidence for its association with mortality.
+
+In absolute magnitude, the standardized coefficient for population density was 2.87 times that of household crowding. This was consistent with the correlation and model-fit comparisons.
+
+## Conclusion and Limitations
+
+### Summary of Findings
+
+Overall, population density had a stronger association with COVID-19 mortality than household crowding across the 177 NYC MODZCTAs. The standardized coefficient for population density (-0.4163) was considerably larger in absolute magnitude than that for household crowding (0.1452).
+
+One unexpected finding was that neighborhoods with higher population density tended to have lower mortality rates. Household crowding, on the other hand, showed a weaker positive association with mortality and became statistically significant after accounting for population density.
+
+However, these findings only reflected neighborhood-level associations. The negative relationship does not automatically mean that higher population density reduced the risk of COVID-19 mortality.
+
+
+### Connection to the Overarching Research Question
+
+My findings showed that population density and household crowding measured different aspects of neighborhood living conditions and should not be treated as interchangeable. Together, both variables explained only 17.40% of the variation in mortality rates, leaving 82.60% unexplained. This highlights the importance of examining other neighborhood characteristics, which was the focus of our broader project.
+
+
+### Limitations and Future Research
+
+One limitation of this analysis was that the regression models included only two explanatory variables. Other factors, such as age distribution, income, access to healthcare, and underlying health conditions, may have influenced the observed relationships. Since the analysis was conducted at the MODZCTA level, the findings cannot be used to draw conclusions about individual mortality risk.
+
+Another limitation was the process of matching Census ZCTAs with NYC Health MODZCTAs. Although all 177 MODZCTAs were retained, three underlying ZCTAs could not be matched to the ACS data. This may have affected the population density and household crowding estimates for those areas. Potential differences in geographic boundaries between the Census datasets were also not thoroughly examined.
+
+Neighboring MODZCTAs may share similar demographic and socioeconomic characteristics. The regression models did not account for potential spatial dependence, and regression assumptions were not formally evaluated. These limitations should be considered when interpreting p-values and confidence intervals.
+
+Future research could include additional neighborhood characteristics to determine whether the negative association between population density and mortality remains after accounting for other factors. Regression diagnostics and spatial analysis could also help assess the reliability of the results. It would also be interesting to examine whether these relationships changed throughout different stages of the pandemic.
+
+::: {.callout-note title="AI Usage Statement" collapse="true"}
+
+ChatGPT was used to help write the code in this project, but all non-code text was generated without the use of any Generative AI tools. Additionally, ChatGPT was used to provide additional background information on the topic and to brainstorm ideas for the final open-ended prompt. 
+
+:::
