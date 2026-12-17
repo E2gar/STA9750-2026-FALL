@@ -100,9 +100,9 @@ In the final regression model after accounting for poverty, a $10,000 increase i
 
 We examined whether less healthy neighborhoods or those with limited access to medical care experienced higher COVID-19 mortality. We matched NYC Health's death counts for all 177 neighborhoods with CDC estimates of chronic conditions, health insurance coverage, and routine checkups.
 
-Heart disease showed the strongest individual association with mortality. Neighborhoods with higher rates of heart disease generally experienced higher COVID-19 mortality, with heart disease showing a stronger relationship with mortality than the percentage of residents aged 65 and older.
+When investigating these variables separately, heart disease showed the strongest individual association with mortality. Neighborhoods with higher rates of heart disease generally experienced higher COVID-19 mortality, with heart disease showing a stronger relationship with mortality than the percentage of residents aged 65 and older.
 
-Health insurance coverage also mattered. After accounting for age and health characteristics, neighborhoods with 20% of adults uninsured had an estimated mortality rate approximately one third higher than neighborhoods with 11% of adults uninsured.Together, age, insurance coverage, routine checkups, and heart disease accounted for approximately 80% of the variation in mortality rates on a logarithmic scale. 
+Health insurance coverage also mattered. After accounting for age and health characteristics, neighborhoods with 20% of adults uninsured had an estimated mortality rate approximately one third higher than neighborhoods with 11% of adults uninsured. Together, age, insurance coverage, routine checkups, and heart disease accounted for approximately 80% of the variation in mortality rates on a logarithmic scale. 
 
 **What this means.** Improving access to healthcare and addressing chronic health conditions could be important considerations when preparing for future public health emergencies. Neighborhoods such as Coney Island, Brighton Beach, and Flushing may benefit from greater attention to chronic disease management, while Corona and the South Bronx may benefit from improved insurance coverage and healthcare outreach.
 
@@ -152,7 +152,7 @@ Overall, our findings suggest that mortality disparities across NYC are better u
 
 **Persistence of Mortality Across Pandemic Waves (SQ1)**
 
-NYC Health reports monthly COVID-19 death rates for 177 modified ZIP Code areas from March 2020 to September 2025. One limitation is that these areas combine smaller ZIP Codes, meaning their boundaries may differ from standard ZIP Code areas. Another limitation is that NYC Health does not report monthly death rates when fewer than five deaths occur in an area. As a result, 63% of monthly mortality observations between March 2020 and February 2022 were unavailable, making comparisons across pandemic waves more difficult.
+NYC Health reports monthly COVID-19 death rates for 177 modified ZIP Code areas from March 2020 to September 2025. One limitation is that these areas combine smaller ZIP Codes, meaning their boundaries may differ from standard ZIP Code areas. Another limitation is that NYC Health does not report monthly death rates when fewer than five deaths occur in an area. As a result, a substantial portion of monthly mortality observations between March 2020 and February 2022 were unavailable, making comparisons across pandemic waves more difficult.
 
 **Socioeconomic Conditions (SQ2)**
 
