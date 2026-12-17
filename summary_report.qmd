@@ -134,6 +134,7 @@ Together, the eight neighborhood characteristics explained approximately 83.1% o
 As illustrated in the figure below, health and healthcare characteristics provided the largest additional contribution, followed by socioeconomic conditions. In contrast, population density and household crowding (Residential) provided relatively little additional information after accounting for the other neighborhood characteristics.
 
 ![](integration/overall_contribution.png){width="100%"}
+
 ### How These Relationships Varied Across Pandemic Waves
 
 To determine whether our findings remained consistent over time, we did our analysis above across three pandemic waves. However, some monthly death counts were withheld, approximately 14% of monthly mortality observations were unavailable during the first wave, increasing to 31% and 32% during the second and third waves, respectively.
