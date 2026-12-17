@@ -79,6 +79,8 @@ One challenge was that NYC Health does not report monthly neighborhood death rat
 
 **What this means.** Neighborhoods that experienced high mortality rates early in the pandemic were often hit hard again, particularly in Wave 3. However, this pattern was not consistent throughout the pandemic.
 
+![](integration/citywide_mortality_waves.png){width="100%"}
+
 ### Socioeconomic Conditions and COVID-19 Mortality
 
 **How strongly were poverty and median household income associated with COVID-19 mortality? (SQ2: socioeconomic conditions)**
@@ -95,6 +97,7 @@ In the final regression model after accounting for poverty, a $10,000 increase i
 
 **What this means.** Socioeconomic conditions, particularly household income, play an important role in understanding mortality disparities across NYC. However, healthcare access, underlying health conditions, and age may also help explain these differences.
 
+![](integration/household_income_map.png){width="100%"}
 
 ### Neighborhood Health Characteristics
 
