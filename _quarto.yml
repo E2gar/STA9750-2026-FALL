@@ -1,6 +1,8 @@
 project:
   type: website
   output-dir: docs
+  resources:
+    - integration/covid_mortality_map.html
 
 website:
   title: "STA 9750 Submission Material"

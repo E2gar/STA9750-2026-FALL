@@ -31,7 +31,11 @@ To address this question, we examined four specific research questions:
 
 Understanding these disparities can help public health officials identify vulnerable communities, allocate resources, and prepare for future public health emergencies.
 
-
+<iframe src="integration/covid_mortality_map.html"
+        width="100%"
+        height="650"
+        style="border: none;">
+</iframe>
 
 ## Background and Prior Literature
 
@@ -121,7 +125,7 @@ Population density alone explained about 15.4% of the variation in mortality rat
 
 **What this means.** Living in a densely populated neighborhood did not necessarily mean higher mortality rates. This does not mean that population density protected residents from COVID-19. Other factors, such as age, income, and access to healthcare, may help explain why we saw this pattern.
 
-
+![](integration/density_comparison.png){width="100%"}
 
 ## Integration of Findings
 
@@ -170,7 +174,7 @@ Population density and household crowding were measured using 2020 Census estima
 
 ## Conclusion and Future Directions
 
-Overall, our analysis revealed that differences in COVID-19 mortality across New York City cannot be attributed to a single neighborhood characteristic. Rather, socioeconomic conditions, underlying health conditions, and access to healthcare collectively helped explain why certain neighborhoods experienced higher mortality rates than others. Socioeconomic conditions were particularly consistent in explaining mortality disparities across the three pandemic waves. On the other hand,Population density and household crowding provided relatively little additional information when other neighborhood characteristics were considered. Ultimately, our hope is that our work provides a start for identifying vulnerable neighborhoods and developing more targeted public health responses in the future to help as much death as we can.
+Overall, our analysis revealed that differences in COVID-19 mortality across New York City cannot be attributed to a single neighborhood characteristic. Rather, socioeconomic conditions, underlying health conditions, and access to healthcare collectively helped explain why certain neighborhoods experienced higher mortality rates than others. Socioeconomic conditions were particularly consistent in explaining mortality disparities across the three pandemic waves we investigated. On the other hand, population density and household crowding provided relatively little additional information when other neighborhood characteristics were considered. Ultimately, we hope our findings help public health officials identify vulnerable neighborhoods, allocate resources more effectively, and better prepare for future public health emergencies.
 
 ### Proposals for Future Work
 
