@@ -61,7 +61,7 @@ For the analysis, We combined data at the neighborhood level and used visualizat
 
 ### Persistence of Mortality Across Pandemic Waves
 
-**Did the hardest-hit neighborhoods have higher mortality rates? (SQ1: persistence over time)**
+**Did neighborhoods that experienced high COVID-19 mortality during the initial outbreak continue to experience higher mortality rates in subsequent pandemic waves? (SQ1: persistence over time)**
 
 *Full analysis: [Justin Leung's Individual Report](https://jl11005.github.io/STA9750-2026-FALL/individual_report.html)*
 
