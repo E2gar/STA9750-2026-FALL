@@ -1,5 +1,5 @@
 ---
-title: "COVID-19 Mortality Across New York City: Population vs. Household Crowding"
+title: "COVID-19 Mortality Across New York City: Population Density vs. Household Crowding"
 subtitle: "STA 9750 Final Project — Individual Report (Specific Question 4)"
 author: "Edgar Rios"
 date: "2026-12-17"
