@@ -57,7 +57,7 @@ Our analysis draws on four publicly available data sources.
 | [U.S. Census Bureau, TIGER/Line](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) | Land area for calculating population density | SQ4 |
 | [CDC PLACES](https://www.cdc.gov/places) | Chronic conditions, health insurance, and routine checkups | SQ3 |
 
-For the analysis, We combined data at the neighborhood level and used visualizations, correlation analysis, and regression models to examine relationships between neighborhood characteristics and COVID-19 mortality. We also compared mortality rankings across pandemic waves.
+For the analysis, we combined data at the neighborhood level and used visualizations, correlation analysis, and regression models to examine relationships between neighborhood characteristics and COVID-19 mortality. We also compared mortality rankings across pandemic waves.
 
 
 ## Key Findings
