@@ -113,6 +113,7 @@ Health insurance coverage also mattered. After accounting for age and health cha
 
 **What this means.** Improving access to healthcare and addressing chronic health conditions could be important considerations when preparing for future public health emergencies. Neighborhoods such as Coney Island, Brighton Beach, and Flushing may benefit from greater attention to chronic disease management, while Corona and the South Bronx may benefit from improved insurance coverage and healthcare outreach.
 
+![](integration/health_mortality_correlations.png){width="100%"}
 
 ### Population Density and Household Crowding
 
