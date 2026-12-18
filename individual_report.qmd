@@ -1665,7 +1665,7 @@ One limitation of this analysis was that the regression models included only two
 
 Another limitation was the process of matching Census ZCTAs with NYC Health MODZCTAs. Although all 177 MODZCTAs were retained, three underlying ZCTAs could not be matched to the ACS data. This may have affected the population density and household crowding estimates for those areas. Potential differences in geographic boundaries between the Census datasets were also not thoroughly examined.
 
-Neighboring MODZCTAs may share similar demographic and socioeconomic characteristics. The regression models did not account for potential spatial dependence, and regression assumptions were not formally evaluated. These limitations should be considered when interpreting p-values and confidence intervals.
+Neighboring MODZCTAs could share similar demographic and socioeconomic characteristics. The regression models did not account for potential spatial dependence, and regression assumptions were not evaluated. These limitations should be considered when interpreting p-values and confidence intervals.
 
 Future research could include additional neighborhood characteristics to determine whether the negative association between population density and mortality remains after accounting for other factors. Regression diagnostics and spatial analysis could also help assess the reliability of the results. It would also be interesting to examine whether these relationships changed throughout different stages of the pandemic.
 
